@@ -2,68 +2,74 @@
 /**
  * Plugin Name: URL Normalizer (force lowercase and trailing slash)
  * Description: Ensures all URLs are lowercase and end with a trailing slash (except files). Query string remains unchanged.
- * Version: 1.5
+ * Version: 1.6
  * Author: Eugene Bevziuk
  * Author URI: https://bvzk.io
  * Plugin URI: https://github.com/bvzk/wp-url-normalizer
- * License: MIT
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Requires PHP: 8.0
  */
 
 add_action('init', function () {
-	// Allow only GET method
 	if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 		return;
 	}
 
-	// Skip CLI, AJAX, CRON, XMLRPC, REST, admin
 	if (
 		php_sapi_name() === 'cli' ||
 		(defined('DOING_AJAX') && DOING_AJAX) ||
 		(defined('DOING_CRON') && DOING_CRON) ||
 		(defined('XMLRPC_REQUEST') && XMLRPC_REQUEST) ||
 		(defined('REST_REQUEST') && REST_REQUEST) ||
-		is_admin() ||
-		str_starts_with($_SERVER['REQUEST_URI'], '/wp-admin/') ||
-		str_starts_with($_SERVER['REQUEST_URI'], '/wp-login.php') ||
-		str_starts_with($_SERVER['REQUEST_URI'], '/wp-json/') ||
-		str_starts_with($_SERVER['REQUEST_URI'], '/wp-content/') ||
-		str_starts_with($_SERVER['REQUEST_URI'], '/wp-includes/')
+		is_admin()
 	) {
 		return;
 	}
 
 	$uri = $_SERVER['REQUEST_URI'] ?? '/';
 
-	// Get canonical host and scheme from WP config
+	$skip_prefixes = apply_filters('url_normalizer_skip_prefixes', [
+		'/wp-admin/',
+		'/wp-login.php',
+		'/wp-json/',
+		'/wp-content/',
+		'/wp-includes/',
+	]);
+
+	foreach ($skip_prefixes as $prefix) {
+		if (str_starts_with($uri, $prefix)) {
+			return;
+		}
+	}
+
 	$canonical_url    = home_url('/');
 	$canonical_scheme = parse_url($canonical_url, PHP_URL_SCHEME) ?? 'https';
 	$canonical_host   = parse_url($canonical_url, PHP_URL_HOST);
-	$canonical_host   = preg_replace('/^www\./', '', $canonical_host);
 
-	$current_scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+	$current_scheme = is_ssl() ? 'https' : 'http';
 	$current_host   = sanitize_text_field($_SERVER['HTTP_HOST'] ?? '');
-	$current_host   = preg_replace('/^www\./', '', $current_host);
+
+	if ($current_host !== $canonical_host) {
+		return;
+	}
 
 	$parsed = parse_url($uri);
 	$path   = $parsed['path'] ?? '/';
 	$query  = $parsed['query'] ?? '';
 
-	$normalized_path = preg_replace('#/+#', '/', strtolower($path));
+	$lowercase_path  = apply_filters('url_normalizer_lowercase_path', true);
+	$normalized_path = preg_replace('#/+#', '/', $lowercase_path ? strtolower($path) : $path);
 
-	// Skip static file requests (e.g. .jpg, .css, .js)
 	if (preg_match('/\.[a-z0-9]{2,6}$/i', $normalized_path)) {
 		return;
 	}
 
-	// Ensure trailing slash
-	if (substr($normalized_path, -1) !== '/') {
-		$normalized_path .= '/';
-	}
+	$normalized_path = user_trailingslashit($normalized_path);
 
 	$final_url   = $canonical_scheme . '://' . $canonical_host . $normalized_path . ($query ? '?' . $query : '');
 	$current_url = $current_scheme . '://' . $current_host . $uri;
 
-	// If already correct — skip
 	if ($current_url === $final_url) {
 		return;
 	}
