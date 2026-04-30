@@ -81,7 +81,7 @@ Tested on WordPress 6.9 with Yoast SEO and Cloudflare. The skip list covers comm
 
 ## Author
 
-Eugene Bevziuk — [bvzk.io](https://bvzk.io)
+Eugene Bevziuk — [bvzk.io](https://bvzk.io?utm_source=github&utm_medium=referral&utm_campaign=social_traffic)
 
 ## License
 
