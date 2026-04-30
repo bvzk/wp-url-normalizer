@@ -29,6 +29,10 @@ add_action('init', function () {
 
 	$uri = $_SERVER['REQUEST_URI'] ?? '/';
 
+	if (isset($_GET['debug_uri']) && current_user_can('administrator')) {
+    wp_die('<pre>' . esc_html($uri) . '</pre>');
+}
+
 	$skip_prefixes = apply_filters('url_normalizer_skip_prefixes', [
 		'/wp-admin/',
 		'/wp-login.php',
